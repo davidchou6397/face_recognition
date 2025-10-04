@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>人臉識別門禁系統</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.11.0"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 1200px;
+            width: 100%;
+            padding: 30px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 2em;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        @media (max-width: 768px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .section {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 15px;
+        }
+
+        .section h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            font-size: 1.3em;
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        #video, #canvas {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            flex: 1;
+            min-width: 120px;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102,126,234,0.4);
+        }
+
+        .btn-success {
+            background: #48bb78;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #38a169;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(72,187,120,0.4);
+        }
+
+        .btn-danger {
+            background: #f56565;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #e53e3e;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .status {
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 15px;
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .status.success {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .status.error {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+
+        .status.info {
+            background: #bee3f8;
+            color: #2c5282;
+        }
+
+        .status.warning {
+            background: #feebc8;
+            color: #7c2d12;
+        }
+
+        .user-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .user-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            background: white;
+            margin-bottom: 8px;
+            border-radius: 8px;
+            border: 2px solid #e2e8f0;
+        }
+
+        .user-item:hover {
+            border-color: #667eea;
+        }
+
+        .user-name {
+            font-weight: bold;
+            color: #2d3748;
+        }
+
+        .delete-btn {
+            padding: 5px 15px;
+            font-size: 12px;
+            min-width: auto;
+        }
+
+        .loading {
+            text-align: center;
+            color: #667eea;
+            font-weight: bold;
+            padding: 20px;
+        }
+
+        .access-log {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .log-item {
+            padding: 12px;
+            background: white;
+            margin-bottom: 8px;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+
+        .log-item.granted {
+            border-left-color: #48bb78;
+        }
+
+        .log-item.denied {
+            border-left-color: #f56565;
+        }
+
+        .log-time {
+            font-size: 12px;
+            color: #718096;
+        }
+
+        .log-name {
+            font-weight: bold;
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔐 人臉識別門禁系統</h1>
+        <p class="subtitle">Face Recognition Access Control System</p>
+
+        <div id="loading" class="loading">正在載入模型，請稍候...</div>
+
+        <div id="mainApp" style="display: none;">
+            <div class="main-content">
+                <!-- 左側：攝像頭和控制 -->
+                <div class="section">
+                    <h2>📹 即時監控</h2>
+                    <div class="video-container">
+                        <video id="video" autoplay muted playsinline></video>
+                        <canvas id="canvas"></canvas>
+                    </div>
+                    <div class="controls">
+                        <button id="startCamera" class="btn-primary">啟動攝像頭</button>
+                        <button id="stopCamera" class="btn-danger" disabled>停止攝像頭</button>
+                    </div>
+                    <div id="status"></div>
+                </div>
+
+                <!-- 右側：註冊和用戶管理 -->
+                <div class="section">
+                    <h2>👤 用戶註冊</h2>
+                    <input type="text" id="userName" placeholder="輸入姓名進行註冊">
+                    <div class="controls">
+                        <button id="registerBtn" class="btn-success" disabled>註冊當前人臉</button>
+                    </div>
+
+                    <h2 style="margin-top: 25px;">📋 已註冊用戶</h2>
+                    <div class="user-list" id="userList"></div>
+                </div>
+            </div>
+
+            <!-- 訪問記錄 -->
+            <div class="section">
+                <h2>📊 訪問記錄</h2>
+                <div class="access-log" id="accessLog"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const startCameraBtn = document.getElementById('startCamera');
+        const stopCameraBtn = document.getElementById('stopCamera');
+        const registerBtn = document.getElementById('registerBtn');
+        const userNameInput = document.getElementById('userName');
+        const statusDiv = document.getElementById('status');
+        const userListDiv = document.getElementById('userList');
+        const accessLogDiv = document.getElementById('accessLog');
+        const loadingDiv = document.getElementById('loading');
+        const mainApp = document.getElementById('mainApp');
+
+        let stream = null;
+        let isRecognizing = false;
+        let registeredUsers = [];
+        let accessLogs = [];
+        let lastRecognizedPerson = null;
+        let lastRecognizedTime = 0;
+
+        const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model';
+
+        async function loadModels() {
+            try {
+                await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
+                await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+                await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+                
+                loadingDiv.style.display = 'none';
+                mainApp.style.display = 'block';
+                showStatus('模型載入成功！可以開始使用系統', 'success');
+            } catch (error) {
+                loadingDiv.innerHTML = '模型載入失敗: ' + error.message;
+                console.error('Error loading models:', error);
+            }
+        }
+
+        async function startCamera() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'user' } 
+                });
+                video.srcObject = stream;
+                
+                video.addEventListener('loadedmetadata', () => {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                });
+
+                startCameraBtn.disabled = true;
+                stopCameraBtn.disabled = false;
+                registerBtn.disabled = false;
+                
+                showStatus('攝像頭已啟動', 'success');
+                
+                video.addEventListener('play', () => {
+                    recognizeFaces();
+                });
+            } catch (error) {
+                showStatus('無法訪問攝像頭: ' + error.message, 'error');
+                console.error('Camera error:', error);
+            }
+        }
+
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+                stream = null;
+            }
+            
+            isRecognizing = false;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            startCameraBtn.disabled = false;
+            stopCameraBtn.disabled = true;
+            registerBtn.disabled = true;
+            
+            showStatus('攝像頭已停止', 'info');
+        }
+
+        async function recognizeFaces() {
+            if (!video.srcObject) return;
+            
+            isRecognizing = true;
+            const ctx = canvas.getContext('2d');
+
+            const recognizeLoop = async () => {
+                if (!isRecognizing) return;
+
+                const detections = await faceapi
+                    .detectAllFaces(video)
+                    .withFaceLandmarks()
+                    .withFaceDescriptors();
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                if (detections.length > 0) {
+                    const resizedDetections = faceapi.resizeResults(detections, {
+                        width: canvas.width,
+                        height: canvas.height
+                    });
+
+                    faceapi.draw.drawDetections(canvas, resizedDetections);
+                    faceapi.draw.drawFaceLandmarks(canvas, resizedDetections);
+
+                    if (registeredUsers.length > 0) {
+                        const faceMatcher = new faceapi.FaceMatcher(
+                            registeredUsers.map(user => 
+                                new faceapi.LabeledFaceDescriptors(
+                                    user.name,
+                                    [new Float32Array(user.descriptor)]
+                                )
+                            ),
+                            0.6
+                        );
+
+                        resizedDetections.forEach((detection, i) => {
+                            const bestMatch = faceMatcher.findBestMatch(detection.descriptor);
+                            const box = detection.detection.box;
+                            
+                            const drawBox = new faceapi.draw.DrawBox(box, {
+                                label: bestMatch.label,
+                                boxColor: bestMatch.label !== 'unknown' ? '#48bb78' : '#f56565'
+                            });
+                            drawBox.draw(canvas);
+
+                            if (bestMatch.label !== 'unknown') {
+                                const now = Date.now();
+                                if (lastRecognizedPerson !== bestMatch.label || 
+                                    now - lastRecognizedTime > 5000) {
+                                    
+                                    addAccessLog(bestMatch.label, true, bestMatch.distance);
+                                    showStatus(`✅ 門禁通過：歡迎 ${bestMatch.label}`, 'success');
+                                    lastRecognizedPerson = bestMatch.label;
+                                    lastRecognizedTime = now;
+                                }
+                            } else {
+                                const now = Date.now();
+                                if (now - lastRecognizedTime > 5000) {
+                                    addAccessLog('未知訪客', false, bestMatch.distance);
+                                    showStatus('❌ 門禁拒絕：未識別的人臉', 'error');
+                                    lastRecognizedTime = now;
+                                }
+                            }
+                        });
+                    }
+                } else {
+                    showStatus('等待檢測人臉...', 'info');
+                }
+
+                setTimeout(recognizeLoop, 100);
+            };
+
+            recognizeLoop();
+        }
+
+        async function registerFace() {
+            const name = userNameInput.value.trim();
+            
+            if (!name) {
+                showStatus('請輸入姓名', 'warning');
+                return;
+            }
+
+            if (registeredUsers.find(user => user.name === name)) {
+                showStatus('該姓名已存在', 'warning');
+                return;
+            }
+
+            try {
+                const detection = await faceapi
+                    .detectSingleFace(video)
+                    .withFaceLandmarks()
+                    .withFaceDescriptor();
+
+                if (!detection) {
+                    showStatus('未檢測到人臉，請正視攝像頭', 'warning');
+                    return;
+                }
+
+                registeredUsers.push({
+                    name: name,
+                    descriptor: Array.from(detection.descriptor),
+                    registeredAt: new Date().toISOString()
+                });
+
+                saveToLocalStorage();
+                updateUserList();
+                userNameInput.value = '';
+                showStatus(`成功註冊：${name}`, 'success');
+            } catch (error) {
+                showStatus('註冊失敗: ' + error.message, 'error');
+                console.error('Registration error:', error);
+            }
+        }
+
+        function deleteUser(name) {
+            if (confirm(`確定要刪除 ${name} 嗎？`)) {
+                registeredUsers = registeredUsers.filter(user => user.name !== name);
+                saveToLocalStorage();
+                updateUserList();
+                showStatus(`已刪除：${name}`, 'info');
+            }
+        }
+
+        function updateUserList() {
+            userListDiv.innerHTML = '';
+            
+            if (registeredUsers.length === 0) {
+                userListDiv.innerHTML = '<div style="text-align: center; color: #999; padding: 20px;">尚無註冊用戶</div>';
+                return;
+            }
+
+            registeredUsers.forEach(user => {
+                const userItem = document.createElement('div');
+                userItem.className = 'user-item';
+                userItem.innerHTML = `
+                    <span class="user-name">${user.name}</span>
+                    <button class="btn-danger delete-btn" onclick="deleteUser('${user.name}')">刪除</button>
+                `;
+                userListDiv.appendChild(userItem);
+            });
+        }
+
+        function addAccessLog(name, granted, confidence) {
+            const log = {
+                name: name,
+                granted: granted,
+                confidence: confidence.toFixed(3),
+                timestamp: new Date().toLocaleString('zh-TW')
+            };
+
+            accessLogs.unshift(log);
+            if (accessLogs.length > 50) accessLogs.pop();
+
+            updateAccessLog();
+        }
+
+        function updateAccessLog() {
+            accessLogDiv.innerHTML = '';
+            
+            if (accessLogs.length === 0) {
+                accessLogDiv.innerHTML = '<div style="text-align: center; color: #999; padding: 20px;">暫無訪問記錄</div>';
+                return;
+            }
+
+            accessLogs.forEach(log => {
+                const logItem = document.createElement('div');
+                logItem.className = `log-item ${log.granted ? 'granted' : 'denied'}`;
+                logItem.innerHTML = `
+                    <div class="log-time">${log.timestamp}</div>
+                    <div class="log-name">${log.granted ? '✅' : '❌'} ${log.name}</div>
+                    <div style="font-size: 12px; color: #718096;">相似度: ${(1 - parseFloat(log.confidence)).toFixed(2)}</div>
+                `;
+                accessLogDiv.appendChild(logItem);
+            });
+        }
+
+        function showStatus(message, type) {
+            statusDiv.className = `status ${type}`;
+            statusDiv.textContent = message;
+        }
+
+        function saveToLocalStorage() {
+            localStorage.setItem('registeredUsers', JSON.stringify(registeredUsers));
+        }
+
+        function loadFromLocalStorage() {
+            const saved = localStorage.getItem('registeredUsers');
+            if (saved) {
+                registeredUsers = JSON.parse(saved);
+                updateUserList();
+            }
+        }
+
+        startCameraBtn.addEventListener('click', startCamera);
+        stopCameraBtn.addEventListener('click', stopCamera);
+        registerBtn.addEventListener('click', registerFace);
+
+        window.deleteUser = deleteUser;
+
+        loadModels();
+        loadFromLocalStorage();
+    </script>
+</body>
+</html>
